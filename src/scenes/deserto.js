@@ -2,15 +2,21 @@ const L_LIVELLO = 30720; // il deserto è largo 21 schermi
 const ANTICIPO_CAMERA = 280;
 
 // il terreno
-const TERRA = "0xB96E54"; 
-const A_TERRENO = 96;
+//const TERRA = "0xB96E54"; 
+//const A_TERRENO = 96;
 const Y_TERRENO = 624;
+
+const X_TERRENO = [0, 1150, 1900, 3000, 3700, 4300, 4450,
+  4800, 4950, 5100];
+const L_TERRENO = [900, 400, 700, 300, 600, 150, 150,
+  150, 150, 660];
+const ALZATE = [0, 100, 0, 200, 0, 100, 200, 200, 100, 0];
 
 // MC
 const X_MC = 200;
 const L_MC = 81;
 const A_MC = 84;
-let ss_MC 
+let ss_MC;
 
 //gli ostacoli da saltare
 const ROSSO = "0xE44A4A";
@@ -29,22 +35,46 @@ const TASTO_SALTO = PP.key_codes.SPACE; //forse va cambiato con la freccia in al
 const ATTRITO_SABBIA = 6000;
 
 let MC;
-let terreno;
+let terreni;
+let animazione = "";
+let img_sabbia;
 
 function preload(s) {
-ss_MC = PP.assets.load_spritesheet(s, "assets/mc_spritesheet", L_MC, A_MC);
+ss_MC = PP.assets.sprite.load_spritesheet(s, "assets/images/gino_spritesheet.png", L_MC, A_MC);
+img_sabbia = PP.assets.image.load(s,"assets/images/sand.png");
 }
 
 function create(s) {
-    crea_terreno(s);
+    animazione = "";
+    crea_terreno(s, img_sabbia, X_TERRENO, L_TERRENO, ALZATE);
     crea_MC(s);
     crea_ostacoli(s)
     crea_camera(s);
 }
 
-function crea_terreno(s) {
-   terreno = PP.shapes.rectangle_add(s, L_LIVELLO / 2, Y_TERRENO + A_TERRENO / 2, L_LIVELLO, A_TERRENO, TERRA, 1);
-    PP.physics.add(s, terreno, PP.physics.type.STATIC);
+//function crea_terreno(s) {
+//   terreno = PP.shapes.rectangle_add(s, L_LIVELLO / 2, Y_TERRENO + A_TERRENO / 2, L_LIVELLO, A_TERRENO, TERRA, 1);
+//    PP.physics.add(s, terreno, PP.physics.type.STATIC);
+//}
+
+function crea_layer(s, img) {
+  let layer = PP.assets.tilesprite.add(s, img,
+    0, 0, LARGHEZZA, ALTEZZA, 0, 0);
+  layer.tile_geometry.scroll_factor_x = 0;
+  layer.tile_geometry.scroll_factor_y = 0;
+  return layer;
+}
+
+function crea_terreno(s, img, x_terreno, l_terreno,
+    alzate) {
+  terreni = [];
+  for (let i = 0; i < x_terreno.length; i++) {
+    let y = Y_TERRENO - alzate[i];
+    let t = PP.assets.tilesprite.add(s, img,
+      x_terreno[i], y, l_terreno[i], ALTEZZA - y, 0, 0);
+    PP.physics.add(s, t, PP.physics.type.STATIC);
+    terreni.push(t);
+  }
 }
 
 function crea_MC(s) {
@@ -52,7 +82,9 @@ function crea_MC(s) {
     X_MC, Y_TERRENO - A_MC / 2, 0.5, 0.5);
   PP.physics.add(s, MC, PP.physics.type.DYNAMIC);
   PP.physics.set_collide_world_bounds(MC, true);
-  PP.physics.add_collider(s, MC, terreno, frena_sabbia);
+  for (let i = 0; i < terreni.length; i++) {
+    PP.physics.add_collider_f(s, MC, terreni[i], frena_sabbia);
+  }
   PP.physics.set_collision_rectangle(MC, 51, 72, 15, 12);
   PP.assets.sprite.animation_add(MC, "fermo",
     0, 0, 1, 0);
