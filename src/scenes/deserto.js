@@ -6,11 +6,11 @@ const TERRA = "0xB96E54";
 const A_TERRENO = 96;
 const Y_TERRENO = 624;
 
-// il viaggiatore
-const BLU = "0x0000FF";
-const X_VIAGGIATORE = 200;
-const L_VIAGGIATORE = 80;
-const A_VIAGGIATORE = 80;
+// MC
+const X_MC = 200;
+const L_MC = 81;
+const A_MC = 84;
+let ss_MC 
 
 //gli ostacoli da saltare
 const ROSSO = "0xE44A4A";
@@ -28,16 +28,16 @@ const TASTO_SALTO = PP.key_codes.SPACE; //forse va cambiato con la freccia in al
 //definire l'attrito
 const ATTRITO_SABBIA = 6000;
 
-let viaggiatore;
+let MC;
 let terreno;
 
 function preload(s) {
-
+ss_MC = PP.assets.load_spritesheet(s, "assets/mc_spritesheet", L_MC, A_MC);
 }
 
 function create(s) {
     crea_terreno(s);
-    crea_viaggiatore(s);
+    crea_MC(s);
     crea_ostacoli(s)
     crea_camera(s);
 }
@@ -47,52 +47,78 @@ function crea_terreno(s) {
     PP.physics.add(s, terreno, PP.physics.type.STATIC);
 }
 
-function crea_viaggiatore(s) {
-    viaggiatore = PP.shapes.rectangle_add(s, X_VIAGGIATORE, Y_TERRENO - A_VIAGGIATORE / 2, L_VIAGGIATORE, A_VIAGGIATORE, BLU, 1);
-    
-    PP.physics.add(s, viaggiatore, PP.physics.type.DYNAMIC);
-    PP.physics.set_collide_world_bounds(viaggiatore, true); // per non farlo andare fuori dallo schermo
-    PP.physics.add_collider_f(s, viaggiatore, terreno, frena_sabbia); 
-    // collider tra viaggiatore e terreno + l'attrito con la sabbia dato dalla function frena_sabbia
+function crea_MC(s) {
+  MC = PP.assets.sprite.add(s, ss_MC,
+    X_MC, Y_TERRENO - A_MC / 2, 0.5, 0.5);
+  PP.physics.add(s, MC, PP.physics.type.DYNAMIC);
+  PP.physics.set_collide_world_bounds(MC, true);
+  PP.physics.add_collider(s, MC, terreno, frena_sabbia);
+  PP.physics.set_collision_rectangle(MC, 51, 72, 15, 12);
+  PP.assets.sprite.animation_add(MC, "fermo",
+    0, 0, 1, 0);
+  PP.assets.sprite.animation_add(MC, "corsa",
+    1, 12, 20, -1);
+  PP.assets.sprite.animation_add(MC, "salto",
+    13, 13, 1, 0);
 }
+
 
 function crea_ostacoli(s) {
     for (let i = 0; i < X_OSTACOLI.length; i++) {
         let ostacolo = PP.shapes.rectangle_add(s, X_OSTACOLI[i], Y_TERRENO - A_OSTACOLO / 2, L_OSTACOLO, A_OSTACOLO, ROSSO, 1);
         PP.physics.add(s, ostacolo, PP.physics.type.STATIC);
-        PP.physics.add_collider(s, viaggiatore, ostacolo); // Genera la collisione tra il giocatore e questo ostacolo
+        PP.physics.add_collider(s, MC, ostacolo); // Genera la collisione tra il giocatore e questo ostacolo
     }
 }
 
 function crea_camera(s) {
     PP.physics.set_world_bounds(s, 0, 0, L_LIVELLO, ALTEZZA);
     PP.camera.set_bounds(s, 0, 0, L_LIVELLO, ALTEZZA); // Espande i confini fisici e visivi al nuovo L_LIVELLO
-    PP.camera.start_follow(s, viaggiatore, -ANTICIPO_CAMERA, 0); // Fa seguire il viaggiatore tenendolo decentrato di 280px
+    PP.camera.start_follow(s, MC, -ANTICIPO_CAMERA, 0); // Fa seguire il viaggiatore tenendolo decentrato di 280px
 }
 
 function update(s) { //per ricalcolare la velocità a ogni frame
     cammina(s);
     salta(s);
+    anima_MC();
 }
 
 function cammina(s) {
-    if (PP.interactive.kb.is_key_down(s, TASTO_SX)) {
-        PP.physics.set_velocity_x(viaggiatore, -VEL_CORSA);
-    } else if (PP.interactive.kb.is_key_down(s, TASTO_DX)) {
-        PP.physics.set_velocity_x(viaggiatore, VEL_CORSA);
-    }
+  if (PP.interactive.kb.is_key_down(s, TASTO_SX)) {
+    PP.physics.set_velocity_x(MC, -VEL_CORSA);
+    MC.geometry.flip_x = true;
+  } else if (PP.interactive.kb.is_key_down(s, TASTO_DX)) {
+    PP.physics.set_velocity_x(MC, VEL_CORSA);
+    MC.geometry.flip_x = false;
+  } else {
+    PP.physics.set_velocity_x(MC, 0);
+  }
 }
 
 function salta(s) {
-    if (PP.interactive.kb.is_key_just_down(s, TASTO_SALTO) && PP.physics.is_on_ground(viaggiatore)) { 
-        // con la funzione is_on_ground evitiamo il doppio salto in aria, se vogliamo aggiungerlo poi modifichiamo da qua
-        PP.physics.set_velocity_y(viaggiatore, -VEL_SALTO);
-    }
+  if (PP.interactive.kb.is_key_just_down(s, TASTO_SALTO)
+      && PP.physics.is_on_ground(MC)) {
+    PP.physics.set_velocity_y(MC, -VEL_SALTO);
+  }
 }
 
 function frena_sabbia(s, a, b) { //a sta per il viaggiatore, b per il terreno
     PP.physics.set_drag_x(a, ATTRITO_SABBIA);
 }
+
+function anima_MC() {
+  let nuova = "fermo";
+  if (!PP.physics.is_on_ground(MC)) {
+    nuova = "salto";
+  } else if (PP.physics.get_velocity_x(MC) !== 0) {
+    nuova = "corsa";
+  }
+  if (nuova !== animazione) {
+    animazione = nuova;
+    PP.assets.sprite.animation_play(MC, animazione);
+  }
+}
+
 
 function destroy(s) {
 
