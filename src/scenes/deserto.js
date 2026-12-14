@@ -1,16 +1,28 @@
-const L_LIVELLO = 30720; // il deserto è largo 21 schermi
+const L_LIVELLO = 28160; // il deserto è largo 22 schermi (22 * 1280)
 const ANTICIPO_CAMERA = 280;
+
+
+//partita
+const TEMPO_MAX = 120;
+const VITE = 3;
+const DURATA_INVULNERABILE = 2000;
+const FONT = "Arial";
+const BIANCO = "0xFFFFFF";
+
 
 // il terreno
 //const TERRA = "0xB96E54"; 
 //const A_TERRENO = 96;
 const Y_TERRENO = 624;
+const ALTEZZA_EXTRA = 800;  // quanto il livello sale sopra lo schermo (per i pilastri alti)
+const MARGINE_CADUTA = 300; // spazio sotto lo schermo in cui MC cade prima di morire
 
-const X_TERRENO = [0, 1150, 1900, 3000, 3700, 4300, 4450,
-  4800, 4950, 5100];
-const L_TERRENO = [900, 400, 700, 300, 600, 150, 150,
-  150, 150, 660];
-const ALZATE = [0, 100, 0, 200, 0, 100, 200, 200, 100, 0];
+// blocchi presi dalla mappa (360x180 px): 1 px orizzontale = L_LIVELLO / 360, 1 px verticale = 8
+// tutte le x e le larghezze sono scalate di 11/12 (da 24 a 22 schermi)
+// buchi: 11577-12672 e 18069-19008
+const X_TERRENO = [0, 5867, 8917, 12672, 14471, 19008, 19790, 21042];
+const L_TERRENO = [5867, 3050, 2660, 1799, 3598, 782, 1252, 7118];
+const ALZATE = [-50, 360, 0, 250, -10, 600, 392, 392];
 
 // MC
 const X_MC = 200;
@@ -18,44 +30,136 @@ const L_MC = 81;
 const A_MC = 84;
 let ss_MC;
 
-//gli ostacoli da saltare
-const ROSSO = "0xE44A4A";
-const L_OSTACOLO = 80;
-const A_OSTACOLO = 80;
-const X_OSTACOLI = [900, 1500, 2200]; // Punti in cui appariranno 
+// nemico1
+const L_NEMICO = 96; // nemico1.png: 1344x80, 14 frame
+const A_NEMICO = 80;
+const X_NEMICO1 = [825];
+const VEL_NEMICO = 200;      // velocità della pattuglia
+const RAGGIO_NEMICO = 300;   // quanto si allontana dal punto di partenza, a dx e a sx
+let ss_nemico1;
 
 // definire i tasti e le velocità
-const VEL_CORSA = 600;
-const VEL_SALTO = 900;
+const VEL_CORSA = 600; //600
+const VEL_SALTO = 900; //900
 const TASTO_SX = PP.key_codes.A;
 const TASTO_DX = PP.key_codes.D;
-const TASTO_SALTO = PP.key_codes.SPACE; //forse va cambiato con la freccia in alto?
+const TASTO_SALTO = PP.key_codes.SPACE;
+const TASTO_PAUSA = PP.key_codes.ESC;
+const TASTO_GIU = PP.key_codes.S;
+const VEL_CADUTA_VELOCE = 2500; // velocità verso il basso quando tieni premuto TASTO_GIU in aria
+
+// schivata: un breve scatto in avanti durante il quale MC non può essere colpito
+const TASTO_SCHIVATA = PP.key_codes.SHIFT;
+const VEL_SCHIVATA = 2200;                 // velocità orizzontale dello scatto
+const DURATA_SCHIVATA = 150;               // ms di scatto
+const DURATA_INVULNERABILE_SCHIVATA = 400; // ms in cui MC non prende danni (dall'inizio dello scatto)
+const RICARICA_SCHIVATA = 1000;             // ms prima di poter schivare di nuovo
 
 //definire l'attrito
 const ATTRITO_SABBIA = 6000;
 
+const X_PIATTAFORME = [11917, 12283, 18333, 18792]; // scalate di 11/12 come il terreno
+const Y_PIATTAFORME = [300, 300, 300, 200];
+
+let piattaforme;
+let img_piattaforma;
+
+let img_cuore;
+let testo_tempo;
+let cuori;
+let layer_hud;
+let partita_finita;
+let secondi;
+let vite;
+let invulnerabile;
+let in_schivata;               // true mentre MC sta scattando
+let invulnerabile_schivata;    // true mentre la schivata protegge MC
+let schivata_pronta;           // false durante la ricarica
+let direzione_schivata;        // 1 = destra, -1 = sinistra
+
+
 let MC;
+let nemico1;
 let terreni;
 let animazione = "";
 let img_sabbia;
 
 function preload(s) {
-ss_MC = PP.assets.sprite.load_spritesheet(s, "assets/images/gino_spritesheet.png", L_MC, A_MC);
-img_sabbia = PP.assets.image.load(s,"assets/images/sand.png");
+  ss_MC = PP.assets.sprite.load_spritesheet(s, "assets/images/gino_spritesheet.png", L_MC, A_MC);
+  img_sabbia = PP.assets.image.load(s,"assets/images/sand.png");
+  ss_nemico1 = PP.assets.sprite.load_spritesheet(s, "assets/images/nemico1.png", L_NEMICO, A_NEMICO);
+  img_cuore = PP.assets.image.load(s, "assets/images/cuore.png");
+  img_piattaforma = PP.assets.image.load(s, "assets/images/platform.png");
 }
 
 function create(s) {
     animazione = "";
     crea_terreno(s, img_sabbia, X_TERRENO, L_TERRENO, ALZATE);
     crea_MC(s);
-    crea_ostacoli(s)
+    crea_nemico1(s);
+    crea_piattaforme(s, X_PIATTAFORME, Y_PIATTAFORME);
     crea_camera(s);
+    crea_partita(s); // crea già tempo, cuori e hud
+    PP.physics.add_overlap_f(s, MC, nemico1, tocca_nemico);
 }
 
-//function crea_terreno(s) {
-//   terreno = PP.shapes.rectangle_add(s, L_LIVELLO / 2, Y_TERRENO + A_TERRENO / 2, L_LIVELLO, A_TERRENO, TERRA, 1);
-//    PP.physics.add(s, terreno, PP.physics.type.STATIC);
-//}
+function tocca_nemico(s, a, b) {
+  colpito(s);
+}
+
+
+function crea_partita(s) {
+  partita_finita = false;
+  secondi = 0;
+  vite = VITE;
+  invulnerabile = false;
+  in_schivata = false;
+  invulnerabile_schivata = false;
+  schivata_pronta = true;
+  direzione_schivata = 1;
+  cuori = [];
+  crea_tempo(s);
+  crea_cuori(s);
+  crea_hud(s);
+  PP.timers.add_timer(s, 1000, conta_secondo, true);
+  PP.timers.add_timer(s, 100, lampeggia, true);
+}
+
+function crea_tempo(s) {
+  testo_tempo = PP.shapes.text_styled_add(s,
+    30, 30, "", 24, FONT, "normal", BIANCO, null, 0, 0);
+  testo_tempo.tile_geometry.scroll_factor_x = 0;
+  testo_tempo.tile_geometry.scroll_factor_y = 0;
+  aggiorna_tempo();
+}
+
+function crea_cuori(s) {
+  for (let i = 0; i < VITE; i++) {
+    let c = PP.assets.image.add(s, img_cuore,
+      30 + i * 55, 80, 0, 0);
+    c.tile_geometry.scroll_factor_x = 0;
+    c.tile_geometry.scroll_factor_y = 0;
+    cuori.push(c);
+  }
+}
+
+function crea_hud(s) {
+  layer_hud = PP.layers.create(s);
+  PP.layers.set_z_index(layer_hud, 2);
+  PP.layers.add_to_layer(layer_hud, testo_tempo);
+  for (let i = 0; i < cuori.length; i++) {
+    PP.layers.add_to_layer(layer_hud, cuori[i]);
+  }
+}
+
+function aggiorna_partita(s) {
+if (PP.interactive.kb.is_key_just_down(s, TASTO_PAUSA)) {
+    PP.scenes.start_overlay("pausa");
+  }
+  if (MC.geometry.y - A_MC / 2 > ALTEZZA) { // MC è uscito del tutto dal fondo dello schermo
+    termina("GAME OVER");
+  }
+}
 
 function crea_layer(s, img) {
   let layer = PP.assets.tilesprite.add(s, img,
@@ -77,6 +181,20 @@ function crea_terreno(s, img, x_terreno, l_terreno,
   }
 }
 
+function crea_piattaforme(s, x_piattaforme,
+    y_piattaforme) {
+  piattaforme = [];
+  for (let i = 0; i < x_piattaforme.length; i++) {
+    let p = PP.assets.image.add(s, img_piattaforma,
+      x_piattaforme[i], y_piattaforme[i], 0.5, 0.5);
+    PP.physics.add(s, p, PP.physics.type.DYNAMIC);
+    PP.physics.set_allow_gravity(p, false);
+    PP.physics.set_immovable(p, true);
+    PP.physics.add_collider_f(s, MC, p, frena_sabbia);
+    piattaforme.push(p);
+  }
+}
+
 function crea_MC(s) {
   MC = PP.assets.sprite.add(s, ss_MC,
     X_MC, Y_TERRENO - A_MC / 2, 0.5, 0.5);
@@ -94,25 +212,51 @@ function crea_MC(s) {
     13, 13, 1, 0);
 }
 
-
-function crea_ostacoli(s) {
-    for (let i = 0; i < X_OSTACOLI.length; i++) {
-        let ostacolo = PP.shapes.rectangle_add(s, X_OSTACOLI[i], Y_TERRENO - A_OSTACOLO / 2, L_OSTACOLO, A_OSTACOLO, ROSSO, 1);
-        PP.physics.add(s, ostacolo, PP.physics.type.STATIC);
-        PP.physics.add_collider(s, MC, ostacolo); // Genera la collisione tra il giocatore e questo ostacolo
-    }
+function crea_nemico1(s) {
+  nemico1 = PP.assets.sprite.add(s, ss_nemico1,
+    X_NEMICO1[0], Y_TERRENO - A_NEMICO / 2, 0.5, 0.5);
+  PP.physics.add(s, nemico1, PP.physics.type.DYNAMIC);
+  for (let i = 0; i < terreni.length; i++) {
+    PP.physics.add_collider(s, nemico1, terreni[i]);
+  }
+  PP.assets.sprite.animation_add(nemico1, "cammina",
+    0, 13, 20, -1);
+  PP.assets.sprite.animation_play(nemico1, "cammina");
+  PP.physics.set_velocity_x(nemico1, VEL_NEMICO); // parte verso destra
 }
 
+function muovi_nemico1() { // avanti e indietro attorno a X_NEMICO1[0]
+  let x = nemico1.geometry.x;
+  if (x >= X_NEMICO1[0] + RAGGIO_NEMICO) {
+    PP.physics.set_velocity_x(nemico1, -VEL_NEMICO);
+    nemico1.geometry.flip_x = true;
+  } else if (x <= X_NEMICO1[0] - RAGGIO_NEMICO) {
+    PP.physics.set_velocity_x(nemico1, VEL_NEMICO);
+    nemico1.geometry.flip_x = false;
+  }
+}
+
+
 function crea_camera(s) {
-    PP.physics.set_world_bounds(s, 0, 0, L_LIVELLO, ALTEZZA);
-    PP.camera.set_bounds(s, 0, 0, L_LIVELLO, ALTEZZA); // Espande i confini fisici e visivi al nuovo L_LIVELLO
+    // il mondo fisico scende sotto lo schermo, così MC può cadere nei buchi
+    // il mondo va da -ALTEZZA_EXTRA (sopra lo schermo) fino a ALTEZZA + MARGINE_CADUTA (sotto)
+    PP.physics.set_world_bounds(s, 0, -ALTEZZA_EXTRA, L_LIVELLO,
+      ALTEZZA_EXTRA + ALTEZZA + MARGINE_CADUTA);
+    // la camera può salire fino a -ALTEZZA_EXTRA ma non scende sotto ALTEZZA
+    PP.camera.set_bounds(s, 0, -ALTEZZA_EXTRA, L_LIVELLO, ALTEZZA_EXTRA + ALTEZZA);
     PP.camera.start_follow(s, MC, -ANTICIPO_CAMERA, 0); // Fa seguire il viaggiatore tenendolo decentrato di 280px
 }
 
 function update(s) { //per ricalcolare la velocità a ogni frame
-    cammina(s);
+    schiva(s);
+    if (!in_schivata) { // durante lo scatto i tasti di movimento non contano
+      cammina(s);
+    }
     salta(s);
+    cadi_veloce(s);
     anima_MC();
+    muovi_nemico1();
+    aggiorna_partita(s);
 }
 
 function cammina(s) {
@@ -134,6 +278,48 @@ function salta(s) {
   }
 }
 
+function cadi_veloce(s) { // in aria, tenendo premuto TASTO_GIU, MC scende subito e più veloce
+  if (PP.interactive.kb.is_key_down(s, TASTO_GIU)
+      && !PP.physics.is_on_ground(MC)
+      && PP.physics.get_velocity_y(MC) < VEL_CADUTA_VELOCE) {
+    PP.physics.set_velocity_y(MC, VEL_CADUTA_VELOCE);
+  }
+}
+
+function schiva(s) {
+  if (in_schivata) {
+    // la velocità va reimpostata a ogni frame, altrimenti l'attrito della sabbia frena lo scatto
+    PP.physics.set_velocity_x(MC, direzione_schivata * VEL_SCHIVATA);
+    return;
+  }
+  if (PP.interactive.kb.is_key_just_down(s, TASTO_SCHIVATA) && schivata_pronta) {
+    in_schivata = true;
+    invulnerabile_schivata = true;
+    schivata_pronta = false;
+    direzione_schivata = MC.geometry.flip_x ? -1 : 1; // scatta dove guarda MC
+    PP.physics.set_allow_gravity(MC, false);          // scatto dritto, anche in aria
+    PP.physics.set_velocity_y(MC, 0);
+    PP.physics.set_velocity_x(MC, direzione_schivata * VEL_SCHIVATA);
+    PP.timers.add_timer(s, DURATA_SCHIVATA, fine_schivata, false);
+    PP.timers.add_timer(s, DURATA_INVULNERABILE_SCHIVATA, fine_invulnerabile_schivata, false);
+    PP.timers.add_timer(s, RICARICA_SCHIVATA, ricarica_schivata, false);
+  }
+}
+
+function fine_schivata(s) {
+  in_schivata = false;
+  PP.physics.set_allow_gravity(MC, true);
+  PP.physics.set_velocity_x(MC, 0);
+}
+
+function fine_invulnerabile_schivata(s) {
+  invulnerabile_schivata = false;
+}
+
+function ricarica_schivata(s) {
+  schivata_pronta = true;
+}
+
 function frena_sabbia(s, a, b) { //a sta per il viaggiatore, b per il terreno
     PP.physics.set_drag_x(a, ATTRITO_SABBIA);
 }
@@ -151,6 +337,58 @@ function anima_MC() {
   }
 }
 
+function colpito(s) {
+  if (invulnerabile || invulnerabile_schivata) {
+    return;
+  }
+  vite -= 1;
+  cuori[vite].visibility.hidden = true;
+  invulnerabile = true;
+  PP.timers.add_timer(s, DURATA_INVULNERABILE,
+    fine_invulnerabile, false);
+  if (vite === 0) {
+    termina("GAME OVER");
+  }
+}
+
+function fine_invulnerabile(s) {
+  invulnerabile = false;
+}
+
+function lampeggia(s) {
+  if (invulnerabile_schivata) { // durante la schivata MC resta semitrasparente
+    MC.visibility.alpha = 0.5;
+  } else if (invulnerabile && MC.visibility.alpha === 1) {
+    MC.visibility.alpha = 0.3;
+  } else {
+    MC.visibility.alpha = 1;
+  }
+}
+
+function conta_secondo(s) {
+  if (partita_finita) {
+    return;
+  }
+  secondi += 1;
+  aggiorna_tempo();
+  if (secondi === TEMPO_MAX) {
+    termina("TEMPO SCADUTO");
+  }
+}
+
+function aggiorna_tempo() {
+  PP.shapes.text_change(testo_tempo,
+    "TEMPO " + (TEMPO_MAX - secondi));
+}
+
+function termina(messaggio) {
+  if (partita_finita) {
+    return;
+  }
+  partita_finita = true;
+  PP.game_state.set_variable("messaggio", messaggio);
+  PP.scenes.start("fine");
+}
 
 function destroy(s) {
 
