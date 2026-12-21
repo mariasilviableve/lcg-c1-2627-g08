@@ -241,7 +241,7 @@ function crea_nemico1(s) {
   nemico1 = PP.assets.sprite.add(s, ss_nemico1,
     X_NEMICO1[0], Y_TERRENO - A_NEMICO / 2, 0.5, 0.5);
   PP.physics.add(s, nemico1, PP.physics.type.DYNAMIC);
-  PP.physics.set_collision_rectangle(nemico1, 60, 50, 18, 30); // hitbox ridotta, centrata e appoggiata in basso
+  PP.physics.set_collision_rectangle(nemico1, 60, 60, 18, 20); // hitbox ridotta, centrata e appoggiata in basso
   for (let i = 0; i < terreni.length; i++) {
     PP.physics.add_collider(s, nemico1, terreni[i]);
   }
@@ -267,7 +267,7 @@ function crea_nemico2(s) {
   nemico2 = PP.assets.sprite.add(s, ss_nemico2,
     X_NEMICO2[0], Y_TERRENO - A_NEMICO2 / 2, 0.5, 0.5);
   PP.physics.add(s, nemico2, PP.physics.type.DYNAMIC);
-  PP.physics.set_collision_rectangle(nemico2, 60, 60, 18, 36); // hitbox ridotta, centrata e appoggiata in basso
+  PP.physics.set_collision_rectangle(nemico2, 60, 70, 18, 26); // hitbox ridotta, centrata e appoggiata in basso
   for (let i = 0; i < terreni.length; i++) {
     PP.physics.add_collider(s, nemico2, terreni[i]);
   }
@@ -322,7 +322,14 @@ function update(s) { //per ricalcolare la velocità a ogni frame
     anima_MC();
     muovi_nemico1();
     muovi_nemico2();
-_key_down(s, TASTO_DX)) {
+    aggiorna_partita(s);
+}
+
+function cammina(s) {
+  if (PP.interactive.kb.is_key_down(s, TASTO_SX)) {
+    PP.physics.set_velocity_x(MC, -VEL_CORSA);
+    MC.geometry.flip_x = true;
+  } else if (PP.interactive.kb.is_key_down(s, TASTO_DX)) {
     PP.physics.set_velocity_x(MC, VEL_CORSA);
     MC.geometry.flip_x = false;
   } else {
@@ -370,16 +377,6 @@ function fine_schivata(s) {
   in_schivata = false;
   PP.physics.set_allow_gravity(MC, true);
   PP.physics.set_velocity_x(MC, 0);
-}
-
-function fine_invulnerabile_schivata(s) {
-  invulnerabile_schivata = false;
-}
-
-function ricarica_schivata(s) {
-  schivata_pronta = true;
-  icona_dash.visibility.alpha = 1;
-_x(MC, 0);
 }
 
 function fine_invulnerabile_schivata(s) {
