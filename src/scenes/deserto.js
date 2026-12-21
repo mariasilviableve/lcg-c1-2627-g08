@@ -38,6 +38,15 @@ const VEL_NEMICO = 200;      // velocità della pattuglia
 const RAGGIO_NEMICO = 300;   // quanto si allontana dal punto di partenza, a dx e a sx
 let ss_nemico1;
 
+// nemico2: pattuglia come nemico1, ma ogni tanto salta
+const L_NEMICO2 = 96; // nemico2.png: 1344x96, 14 frame
+const A_NEMICO2 = 96;
+const X_NEMICO2 = [2500];
+const VEL_SALTO_NEMICO2 = 700;   // velocità verso l'alto del salto
+const ATTESA_SALTO_MIN = 1000;   // ms minimi tra un salto e l'altro
+const ATTESA_SALTO_MAX = 3000;   // ms massimi tra un salto e l'altro
+let ss_nemico2;
+
 // definire i tasti e le velocità
 const VEL_CORSA = 600; //600
 const VEL_SALTO = 900; //900
@@ -67,6 +76,9 @@ let img_piattaforma;
 let img_cuore;
 let testo_tempo;
 let cuori;
+let img_dash;
+let icona_dash;                // sotto i cuori: opaca = schivata pronta, trasparente = in ricarica
+const ALPHA_DASH_SCARICO = 0.3;
 let layer_hud;
 let partita_finita;
 let secondi;
@@ -80,6 +92,7 @@ let direzione_schivata;        // 1 = destra, -1 = sinistra
 
 let MC;
 let nemico1;
+let nemico2;
 let terreni;
 let animazione = "";
 let img_sabbia;
@@ -88,7 +101,9 @@ function preload(s) {
   ss_MC = PP.assets.sprite.load_spritesheet(s, "assets/images/gino_spritesheet.png", L_MC, A_MC);
   img_sabbia = PP.assets.image.load(s,"assets/images/sand.png");
   ss_nemico1 = PP.assets.sprite.load_spritesheet(s, "assets/images/nemico1.png", L_NEMICO, A_NEMICO);
+  ss_nemico2 = PP.assets.sprite.load_spritesheet(s, "assets/images/nemico2.png", L_NEMICO2, A_NEMICO2);
   img_cuore = PP.assets.image.load(s, "assets/images/cuore.png");
+  img_dash = PP.assets.image.load(s, "assets/images/arrow.dash.png");
   img_piattaforma = PP.assets.image.load(s, "assets/images/platform.png");
 }
 
@@ -97,10 +112,12 @@ function create(s) {
     crea_terreno(s, img_sabbia, X_TERRENO, L_TERRENO, ALZATE);
     crea_MC(s);
     crea_nemico1(s);
+    crea_nemico2(s);
     crea_piattaforme(s, X_PIATTAFORME, Y_PIATTAFORME);
     crea_camera(s);
     crea_partita(s); // crea già tempo, cuori e hud
     PP.physics.add_overlap_f(s, MC, nemico1, tocca_nemico);
+    PP.physics.add_overlap_f(s, MC, nemico2, tocca_nemico);
 }
 
 function tocca_nemico(s, a, b) {
@@ -120,6 +137,7 @@ function crea_partita(s) {
   cuori = [];
   crea_tempo(s);
   crea_cuori(s);
+  crea_icona_dash(s);
   crea_hud(s);
   PP.timers.add_timer(s, 1000, conta_secondo, true);
   PP.timers.add_timer(s, 100, lampeggia, true);
@@ -143,10 +161,17 @@ function crea_cuori(s) {
   }
 }
 
+function crea_icona_dash(s) {
+  icona_dash = PP.assets.image.add(s, img_dash, 30, 135, 0, 0); // sotto i cuori
+  icona_dash.tile_geometry.scroll_factor_x = 0;
+  icona_dash.tile_geometry.scroll_factor_y = 0;
+}
+
 function crea_hud(s) {
   layer_hud = PP.layers.create(s);
   PP.layers.set_z_index(layer_hud, 2);
   PP.layers.add_to_layer(layer_hud, testo_tempo);
+  PP.layers.add_to_layer(layer_hud, icona_dash);
   for (let i = 0; i < cuori.length; i++) {
     PP.layers.add_to_layer(layer_hud, cuori[i]);
   }
@@ -216,6 +241,7 @@ function crea_nemico1(s) {
   nemico1 = PP.assets.sprite.add(s, ss_nemico1,
     X_NEMICO1[0], Y_TERRENO - A_NEMICO / 2, 0.5, 0.5);
   PP.physics.add(s, nemico1, PP.physics.type.DYNAMIC);
+  PP.physics.set_collision_rectangle(nemico1, 60, 50, 18, 30); // hitbox ridotta, centrata e appoggiata in basso
   for (let i = 0; i < terreni.length; i++) {
     PP.physics.add_collider(s, nemico1, terreni[i]);
   }
@@ -234,6 +260,45 @@ function muovi_nemico1() { // avanti e indietro attorno a X_NEMICO1[0]
     PP.physics.set_velocity_x(nemico1, VEL_NEMICO);
     nemico1.geometry.flip_x = false;
   }
+}
+
+
+function crea_nemico2(s) {
+  nemico2 = PP.assets.sprite.add(s, ss_nemico2,
+    X_NEMICO2[0], Y_TERRENO - A_NEMICO2 / 2, 0.5, 0.5);
+  PP.physics.add(s, nemico2, PP.physics.type.DYNAMIC);
+  PP.physics.set_collision_rectangle(nemico2, 60, 60, 18, 36); // hitbox ridotta, centrata e appoggiata in basso
+  for (let i = 0; i < terreni.length; i++) {
+    PP.physics.add_collider(s, nemico2, terreni[i]);
+  }
+  PP.assets.sprite.animation_add(nemico2, "cammina",
+    0, 13, 20, -1);
+  PP.assets.sprite.animation_play(nemico2, "cammina");
+  PP.physics.set_velocity_x(nemico2, VEL_NEMICO); // parte verso destra
+  programma_salto_nemico2(s);
+}
+
+function muovi_nemico2() { // avanti e indietro attorno a X_NEMICO2[0], come nemico1
+  let x = nemico2.geometry.x;
+  if (x >= X_NEMICO2[0] + RAGGIO_NEMICO) {
+    PP.physics.set_velocity_x(nemico2, -VEL_NEMICO);
+    nemico2.geometry.flip_x = true;
+  } else if (x <= X_NEMICO2[0] - RAGGIO_NEMICO) {
+    PP.physics.set_velocity_x(nemico2, VEL_NEMICO);
+    nemico2.geometry.flip_x = false;
+  }
+}
+
+function programma_salto_nemico2(s) { // il prossimo salto arriva dopo un tempo a caso
+  let attesa = ATTESA_SALTO_MIN + Math.random() * (ATTESA_SALTO_MAX - ATTESA_SALTO_MIN);
+  PP.timers.add_timer(s, attesa, salta_nemico2, false);
+}
+
+function salta_nemico2(s) {
+  if (PP.physics.is_on_ground(nemico2)) { // salta solo se è a terra
+    PP.physics.set_velocity_y(nemico2, -VEL_SALTO_NEMICO2);
+  }
+  programma_salto_nemico2(s);
 }
 
 
@@ -256,14 +321,8 @@ function update(s) { //per ricalcolare la velocità a ogni frame
     cadi_veloce(s);
     anima_MC();
     muovi_nemico1();
-    aggiorna_partita(s);
-}
-
-function cammina(s) {
-  if (PP.interactive.kb.is_key_down(s, TASTO_SX)) {
-    PP.physics.set_velocity_x(MC, -VEL_CORSA);
-    MC.geometry.flip_x = true;
-  } else if (PP.interactive.kb.is_key_down(s, TASTO_DX)) {
+    muovi_nemico2();
+_key_down(s, TASTO_DX)) {
     PP.physics.set_velocity_x(MC, VEL_CORSA);
     MC.geometry.flip_x = false;
   } else {
@@ -296,6 +355,7 @@ function schiva(s) {
     in_schivata = true;
     invulnerabile_schivata = true;
     schivata_pronta = false;
+    icona_dash.visibility.alpha = ALPHA_DASH_SCARICO;
     direzione_schivata = MC.geometry.flip_x ? -1 : 1; // scatta dove guarda MC
     PP.physics.set_allow_gravity(MC, false);          // scatto dritto, anche in aria
     PP.physics.set_velocity_y(MC, 0);
@@ -318,6 +378,17 @@ function fine_invulnerabile_schivata(s) {
 
 function ricarica_schivata(s) {
   schivata_pronta = true;
+  icona_dash.visibility.alpha = 1;
+_x(MC, 0);
+}
+
+function fine_invulnerabile_schivata(s) {
+  invulnerabile_schivata = false;
+}
+
+function ricarica_schivata(s) {
+  schivata_pronta = true;
+  icona_dash.visibility.alpha = 1;
 }
 
 function frena_sabbia(s, a, b) { //a sta per il viaggiatore, b per il terreno
