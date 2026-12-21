@@ -24,6 +24,14 @@ const X_TERRENO = [0, 5867, 8917, 12672, 14471, 19008, 19790, 21042];
 const L_TERRENO = [5867, 3050, 2660, 1799, 3598, 782, 1252, 7118];
 const ALZATE = [-50, 360, 0, 250, -10, 600, 392, 392];
 
+// salto: sale al massimo 900² / (2 * 2000) ≈ 200 px, quindi ogni gradino sale di ~140 px
+// e tra una piattaforma e l'altra ci sono ~150-180 px di vuoto (piattaforma 160x60, y = centro)
+// scala 1: terreno 0 (674) -> terreno 1 (264)
+// scala 2: terreno 2 (624) -> buco -> terreno 3 (374)
+// scala 3: terreno 4 (634) -> buco -> terreno 5 (24)
+const X_PIATTAFORME = [5300, 5580,  11800, 12130, 12450,  17800, 18140, 18480, 18820];
+const Y_PIATTAFORME = [564,  424,   600,   510,   440,    520,   380,   240,   110];
+
 // MC
 const X_MC = 200;
 const L_MC = 81;
@@ -43,8 +51,8 @@ const L_NEMICO2 = 96; // nemico2.png: 1344x96, 14 frame
 const A_NEMICO2 = 96;
 const X_NEMICO2 = [2500];
 const VEL_SALTO_NEMICO2 = 700;   // velocità verso l'alto del salto
-const ATTESA_SALTO_MIN = 1000;   // ms minimi tra un salto e l'altro
-const ATTESA_SALTO_MAX = 3000;   // ms massimi tra un salto e l'altro
+const ATTESA_SALTO_MIN = 500;   // ms minimi tra un salto e l'altro
+const ATTESA_SALTO_MAX = 2000;   // ms massimi tra un salto e l'altro
 let ss_nemico2;
 
 // definire i tasti e le velocità
@@ -66,9 +74,6 @@ const RICARICA_SCHIVATA = 1000;             // ms prima di poter schivare di nuo
 
 //definire l'attrito
 const ATTRITO_SABBIA = 6000;
-
-const X_PIATTAFORME = [11917, 12283, 18333, 18792]; // scalate di 11/12 come il terreno
-const Y_PIATTAFORME = [300, 300, 300, 200];
 
 let piattaforme;
 let img_piattaforma;
@@ -96,6 +101,17 @@ let nemico2;
 let terreni;
 let animazione = "";
 let img_sabbia;
+let img_cielo1;
+let img_dune2;
+let img_dune1;
+
+// parallasse: quanto si sposta ogni layer rispetto alla camera (0 = fermo, 1 = come il terreno)
+const PARALLASSE_CIELO = 0.1;
+const PARALLASSE_DUNE2 = 0.3;
+const PARALLASSE_DUNE1 = 0.5;
+let cielo1;
+let dune2;
+let dune1;
 
 function preload(s) {
   ss_MC = PP.assets.sprite.load_spritesheet(s, "assets/images/gino_spritesheet.png", L_MC, A_MC);
@@ -105,10 +121,14 @@ function preload(s) {
   img_cuore = PP.assets.image.load(s, "assets/images/cuore.png");
   img_dash = PP.assets.image.load(s, "assets/images/arrow.dash.png");
   img_piattaforma = PP.assets.image.load(s, "assets/images/platform.png");
+  img_cielo1 = PP.assets.image.load(s, "assets/images/cielo1.png");
+  img_dune2 = PP.assets.image.load(s, "assets/images/dune2.png");
+  img_dune1 = PP.assets.image.load(s, "assets/images/dune1.png");
 }
 
 function create(s) {
     animazione = "";
+    crea_sfondo(s); // per primo, così resta dietro a tutto
     crea_terreno(s, img_sabbia, X_TERRENO, L_TERRENO, ALZATE);
     crea_MC(s);
     crea_nemico1(s);
@@ -184,6 +204,19 @@ if (PP.interactive.kb.is_key_just_down(s, TASTO_PAUSA)) {
   if (MC.geometry.y - A_MC / 2 > ALTEZZA) { // MC è uscito del tutto dal fondo dello schermo
     termina("GAME OVER");
   }
+}
+
+function crea_sfondo(s) { // dal più lontano al più vicino
+  cielo1 = crea_layer(s, img_cielo1);
+  dune2 = crea_layer(s, img_dune2);
+  dune1 = crea_layer(s, img_dune1);
+}
+
+function muovi_sfondo(s) { // i layer restano fermi sullo schermo, scorre solo la loro texture (che si ripete)
+  let x = PP.camera.get_scroll_x(s);
+  cielo1.tile_geometry.x = x * PARALLASSE_CIELO;
+  dune2.tile_geometry.x = x * PARALLASSE_DUNE2;
+  dune1.tile_geometry.x = x * PARALLASSE_DUNE1;
 }
 
 function crea_layer(s, img) {
@@ -322,6 +355,7 @@ function update(s) { //per ricalcolare la velocità a ogni frame
     anima_MC();
     muovi_nemico1();
     muovi_nemico2();
+    muovi_sfondo(s);
     aggiorna_partita(s);
 }
 
